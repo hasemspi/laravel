@@ -8,6 +8,7 @@ use App\Models\BlogComment;
 use App\Models\BlogPost;
 use App\Models\BlogTag;
 use App\Models\BlogWidget;
+use App\Support\BlogHtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -86,7 +87,7 @@ class AdminBlogController extends Controller
         $tagIds = $validated['tags'] ?? null;
         unset($validated['tags']);
         $validated['slug'] = $validated['slug'] ?? Str::slug($validated['title']);
-        $validated = $this->normalisePublication($validated);
+        $validated = $this->sanitizePostContent($this->normalisePublication($validated));
         $post = BlogPost::query()->create($validated);
         if ($tagIds !== null) {
             $post->tags()->sync($tagIds);
@@ -107,7 +108,7 @@ class AdminBlogController extends Controller
         if (array_key_exists('title', $validated) && ! array_key_exists('slug', $validated)) {
             $validated['slug'] = Str::slug($validated['title']);
         }
-        $post->update($this->normalisePublication($validated));
+        $post->update($this->sanitizePostContent($this->normalisePublication($validated)));
         if ($tagIds !== null) {
             $post->tags()->sync($tagIds);
         }
@@ -346,8 +347,18 @@ class AdminBlogController extends Controller
         return $validated;
     }
 
+    private function sanitizePostContent(array $validated): array
+    {
+        if (array_key_exists('content', $validated)) {
+            $validated['content'] = BlogHtmlSanitizer::sanitize($validated['content']);
+        }
+
+        return $validated;
+    }
+
     private function normalisePostImage(BlogPost $post): BlogPost
     {
+        $post->setAttribute('content', BlogHtmlSanitizer::sanitize($post->content));
         $post->setAttribute('image_path', $this->imageUrl($post->image_path));
 
         return $post;

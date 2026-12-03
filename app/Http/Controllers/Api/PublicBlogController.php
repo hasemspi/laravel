@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BlogComment;
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Support\BlogHtmlSanitizer;
 use App\Models\BlogWidget;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -195,7 +196,7 @@ class PublicBlogController extends Controller
     private function postDetails(BlogPost $post): array
     {
         return array_merge($this->postSummary($post), [
-            'content' => $this->contentWithImageUrls($post->content),
+            'content' => $this->contentWithImageUrls(BlogHtmlSanitizer::sanitize($post->content)),
             'updated_at' => $post->updated_at?->toISOString(),
         ]);
     }

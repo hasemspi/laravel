@@ -160,10 +160,10 @@ class PublicCourseController extends Controller
         $verifiedEnrollments = (int) ($course->verified_enrollments_count ?? 0);
 
         if ($course->display_student_count !== null) {
-            return (int) $course->display_student_count + $verifiedEnrollments;
+            return (int) $course->display_student_count;
         }
 
-        return $verifiedEnrollments ?: 890;
+        return $verifiedEnrollments;
     }
 
     private function trainerSummary($trainer, Course $course): array

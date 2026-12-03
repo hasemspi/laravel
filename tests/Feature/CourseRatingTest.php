@@ -58,6 +58,15 @@ class CourseRatingTest extends TestCase
         $student = User::factory()->create(['role' => 'student', 'status' => 'active']);
         Enrollment::query()->create(['user_id' => $student->id, 'course_id' => $course->id, 'status' => 'active', 'enrolled_at' => now()]);
 
-        $this->getJson('/api/courses/'.$course->slug)->assertOk()->assertJsonPath('course.total_students', 890)->assertJsonPath('course.average_rating', 0)->assertJsonPath('course.total_reviews', 0);
+        $this->getJson('/api/courses/'.$course->slug)->assertOk()->assertJsonPath('course.total_students', 890)->assertJsonPath('course.average_rating', 4.8)->assertJsonPath('course.total_reviews', 124);
+    }
+
+    public function test_public_course_payload_does_not_fabricate_a_student_count(): void
+    {
+        $course = Course::query()->create(['title' => 'Empty Course', 'slug' => 'empty-course', 'short_description' => 'Course', 'price' => 100, 'status' => 'published']);
+
+        $this->getJson('/api/courses/'.$course->slug)
+            ->assertOk()
+            ->assertJsonPath('course.total_students', 0);
     }
 }

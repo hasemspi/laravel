@@ -7,6 +7,7 @@ use App\Models\BlogComment;
 use App\Models\BlogPost;
 use App\Models\BlogTag;
 use App\Models\User;
+use App\Support\BlogHtmlSanitizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -45,6 +46,87 @@ class AdminBlogControllerTest extends TestCase
         ]);
         $widget->assertCreated()->assertJsonPath('widget.key', 'updates');
 
+    }
+
+    public function test_admin_blog_content_is_sanitized_while_preserving_allowed_markup(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $category = BlogCategory::factory()->create();
+
+        $response = $this->actingAs($admin)->postJson('/api/admin/blog/posts', [
+            'blog_category_id' => $category->id,
+            'title' => 'Sanitized TrustyGen guide',
+            'content' => '<h2>Heading</h2><p>Paragraph <a href="https://example.com" target="_blank">link</a></p><figure><img src="/images/blog/example.jpg" alt="Example"><figcaption>Caption</figcaption></figure><ul><li>Item</li></ul><table><caption>Table</caption><tbody><tr><td>Cell</td></tr></tbody></table><script>alert(1)</script><iframe src="https://evil.example"></iframe><svg onload="alert(1)"></svg><a href="javascript:alert(1)" onclick="alert(1)">Unsafe</a>',
+            'status' => 'published',
+        ])->assertCreated();
+
+        $content = $response->json('post.content');
+        $this->assertStringContainsString('<h2>Heading</h2>', $content);
+        $this->assertStringContainsString('<figcaption>Caption</figcaption>', $content);
+        $this->assertStringContainsString('rel="noopener noreferrer"', $content);
+        $this->assertStringNotContainsString('<script', $content);
+        $this->assertStringNotContainsString('<iframe', $content);
+        $this->assertStringNotContainsString('<svg', $content);
+        $this->assertStringNotContainsString('javascript:', $content);
+        $this->assertStringNotContainsString('onclick=', $content);
+    }
+
+    public function test_admin_blog_content_is_sanitized_before_database_persistence(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $category = BlogCategory::factory()->create();
+        $unsafeContent = '<p>Safe text</p><script>alert(document.domain)</script>';
+
+        $post = $this->actingAs($admin)->postJson('/api/admin/blog/posts', [
+            'blog_category_id' => $category->id,
+            'title' => 'Persisted sanitized guide',
+            'content' => $unsafeContent,
+            'status' => 'draft',
+        ])->assertCreated()->json('post');
+
+        $this->assertSame('<p>Safe text</p>', BlogPost::query()->findOrFail($post['id'])->content);
+
+        $this->actingAs($admin)->putJson('/api/admin/blog/posts/'.$post['id'], [
+            'content' => '<p>Updated text</p><script>alert(document.domain)</script>',
+        ])->assertOk();
+
+        $this->assertSame('<p>Updated text</p>', BlogPost::query()->findOrFail($post['id'])->content);
+    }
+
+    public function test_blog_sanitizer_rejects_unsafe_url_variants_and_is_idempotent(): void
+    {
+        $safe = BlogHtmlSanitizer::sanitize('<a href="https://example.com/image.jpg">safe</a><img src="https://example.com/image.jpg"><img src="/storage/blog/image.jpg">');
+
+        $this->assertStringContainsString('href="https://example.com/image.jpg"', $safe);
+        $this->assertStringContainsString('src="https://example.com/image.jpg"', $safe);
+        $this->assertStringContainsString('src="/storage/blog/image.jpg"', $safe);
+
+        $unsafeUrls = [
+            '//evil.example/x',
+            'javascript:alert(1)',
+            '&#x6a;avascript:alert(1)',
+            'JaVaScRiPt:alert(1)',
+            'data:text/html,<script>alert(1)</script>',
+            'vbscript:msgbox(1)',
+            'https:\\evil.example\\path',
+            "java\tscript:alert(1)",
+        ];
+
+        foreach ($unsafeUrls as $unsafeUrl) {
+            $sanitized = BlogHtmlSanitizer::sanitize('<a href="'.$unsafeUrl.'">unsafe</a><img src="'.$unsafeUrl.'">');
+
+            $this->assertStringNotContainsString('href=', $sanitized, $unsafeUrl);
+            $this->assertStringNotContainsString('src=', $sanitized, $unsafeUrl);
+            $this->assertSame($sanitized, BlogHtmlSanitizer::sanitize($sanitized), $unsafeUrl);
+        }
+
+        $malformed = BlogHtmlSanitizer::sanitize('<p><b>bad</p><script>alert(1)</script>');
+        $this->assertStringNotContainsString('<script', $malformed);
+        $this->assertSame($malformed, BlogHtmlSanitizer::sanitize($malformed));
+
+        $blankTarget = BlogHtmlSanitizer::sanitize('<a href="https://example.com" target="_BLANK">open</a>');
+        $this->assertStringContainsString('target="_blank"', $blankTarget);
+        $this->assertStringContainsString('rel="noopener noreferrer"', $blankTarget);
     }
 
     public function test_non_admin_cannot_access_blog_management(): void
