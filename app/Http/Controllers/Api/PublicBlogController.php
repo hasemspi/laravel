@@ -226,25 +226,40 @@ class PublicBlogController extends Controller
 
         if (Str::startsWith($assetPath, '/storage/blogs/')) {
             $storagePath = ltrim(Str::after($assetPath, '/storage/'), '/');
+            if (! Storage::disk('public')->exists($storagePath)) {
+                return null;
+            }
             $storageUrl = Storage::disk('public')->url($storagePath);
 
             return Str::startsWith($storageUrl, ['http://', 'https://']) ? $storageUrl : url($storageUrl);
         }
 
         if (Str::startsWith($assetPath, 'blogs/')) {
+            if (! Storage::disk('public')->exists($assetPath)) {
+                return null;
+            }
             $storageUrl = Storage::disk('public')->url($assetPath);
 
             return Str::startsWith($storageUrl, ['http://', 'https://']) ? $storageUrl : url($storageUrl);
         }
 
         if (Str::startsWith($assetPath, 'storage/blogs/')) {
-            $storageUrl = Storage::disk('public')->url(Str::after($assetPath, 'storage/'));
+            $storagePath = Str::after($assetPath, 'storage/');
+            if (! Storage::disk('public')->exists($storagePath)) {
+                return null;
+            }
+            $storageUrl = Storage::disk('public')->url($storagePath);
 
             return Str::startsWith($storageUrl, ['http://', 'https://']) ? $storageUrl : url($storageUrl);
         }
 
-        if (Str::startsWith($assetPath, '/images/blog/')) {
-            return url('/api/blog/images/'.rawurlencode(basename($assetPath)));
+        $normalizedAssetPath = ltrim($assetPath, '/');
+        if (Str::startsWith($normalizedAssetPath, 'images/blog/')) {
+            if (! Storage::disk('frontend_public')->exists($normalizedAssetPath)) {
+                return null;
+            }
+
+            return url('/api/blog/images/'.rawurlencode(basename($normalizedAssetPath)));
         }
 
         return Str::startsWith($path, ['http://', 'https://']) ? $path : url('/'.ltrim($path, '/'));

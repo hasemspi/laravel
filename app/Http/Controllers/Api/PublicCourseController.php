@@ -8,6 +8,7 @@ use App\Models\CourseCategory;
 use App\Models\CourseRating;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class PublicCourseController extends Controller
@@ -25,6 +26,7 @@ class PublicCourseController extends Controller
             $course->setAttribute('average_rating', $ratingData['average_rating']);
             $course->setAttribute('total_reviews', $ratingData['total_reviews']);
             $course->setAttribute('total_students', $this->studentCount($course));
+            $course->setAttribute('thumbnail_path', $this->publicStoragePath($course->thumbnail_path));
             $course->setRelation('trainers', $course->trainers->map(fn ($trainer) => $this->trainerSummary($trainer, $course))->values());
 
             return $course;
@@ -80,7 +82,7 @@ class PublicCourseController extends Controller
             'id' => $course->id, 'title' => $course->title, 'slug' => $course->slug, 'short_description' => $course->short_description,
             'description' => $course->description, 'price' => $course->price, 'discount_price' => $course->discount_price,
             'level' => $course->level, 'is_featured' => $course->is_featured, 'duration_minutes' => $course->duration_minutes,
-            'thumbnail_path' => $course->thumbnail_path, 'benefits' => $course->benefits, 'category' => $course->category,
+            'thumbnail_path' => $this->publicStoragePath($course->thumbnail_path), 'benefits' => $course->benefits, 'category' => $course->category,
             'display_rating' => $course->display_rating, 'display_review_count' => $course->display_review_count,
             'trainers' => $course->trainers->map(fn ($trainer) => $this->trainerSummary($trainer, $course))->values(),
             ...$this->ratingData($course),
@@ -198,5 +200,34 @@ class PublicCourseController extends Controller
         }
 
         return Str::startsWith($path, ['http://', 'https://']) ? $path : url('/'.ltrim($path, '/'));
+    }
+
+    private function publicStoragePath(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            return $path;
+        }
+
+        $normalized = ltrim($path, '/');
+        $storagePath = Str::startsWith($normalized, 'storage/')
+            ? Str::after($normalized, 'storage/')
+            : $normalized;
+
+        if (Storage::disk('public')->exists($storagePath)) {
+            return '/storage/'.$storagePath;
+        }
+
+        // Older public course thumbnails live in the Next.js public directory.
+        // Keep those files public without falling back to the private disk.
+        $frontendPath = Str::startsWith($normalized, 'images/')
+            ? $normalized
+            : 'images/'.$normalized;
+
+        return Storage::disk('frontend_public')->exists($frontendPath)
+            ? '/'.$frontendPath
+            : null;
     }
 }

@@ -207,6 +207,18 @@ class TrainerProfileController extends Controller
         if (! $path) {
             return null;
         }
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            return $path;
+        }
+
+        $normalized = ltrim($path, '/');
+        $storagePath = Str::startsWith($normalized, 'storage/')
+            ? Str::after($normalized, 'storage/')
+            : $normalized;
+
+        if (! Storage::disk('public')->exists($storagePath)) {
+            return null;
+        }
 
         return Str::startsWith($path, ['http://', 'https://']) ? $path : url('/'.ltrim($path, '/'));
     }

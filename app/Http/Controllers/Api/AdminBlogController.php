@@ -416,8 +416,9 @@ class AdminBlogController extends Controller
             return ['disk' => 'public', 'path' => Str::after($path, 'storage/')];
         }
 
-        if (Str::startsWith($path, '/images/blog/')) {
-            return ['disk' => 'frontend_public', 'path' => ltrim($path, '/')];
+        $normalizedPath = ltrim($path, '/');
+        if (Str::startsWith($normalizedPath, 'images/blog/')) {
+            return ['disk' => 'frontend_public', 'path' => $normalizedPath];
         }
 
         if (Str::startsWith($path, '/api/blog/images/')) {

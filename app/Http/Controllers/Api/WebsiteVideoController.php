@@ -126,7 +126,7 @@ class WebsiteVideoController extends Controller
 
     private function publicPayload(WebsiteVideoSetting $setting): array
     {
-        if ($setting->video_type === 'upload' && $setting->video_path) {
+        if ($setting->video_type === 'upload' && $setting->video_path && Storage::disk('public')->exists($setting->video_path)) {
             return [
                 'video_type' => 'upload',
                 'video_url' => Storage::disk('public')->url($setting->video_path),

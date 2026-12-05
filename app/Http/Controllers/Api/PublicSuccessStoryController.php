@@ -81,6 +81,10 @@ class PublicSuccessStoryController extends Controller
             return $path;
         }
 
+        if (! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
         $url = Storage::disk('public')->url($path);
 
         return Str::startsWith($url, ['http://', 'https://']) ? $url : url($url);

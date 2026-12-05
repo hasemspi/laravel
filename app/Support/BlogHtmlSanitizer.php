@@ -191,7 +191,7 @@ final class BlogHtmlSanitizer
 
     private static function isSafeStyleValue(string $property, string $value): bool
     {
-        if (preg_match('/[\\\x00-\x1F\x7F]/', $value)) {
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $value)) {
             return false;
         }
         if (preg_match('/(?:url|expression|javascript|vbscript|behavior|-moz-binding|@import)/i', $value)) {
